@@ -1,0 +1,27 @@
+{
+  "name": "agent-loop",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "tsx --test src/*.test.ts",
+    "once": "tsx src/index.ts once",
+    "watch": "tsx src/index.ts watch",
+    "new": "tsx src/new-task.ts",
+    "typecheck": "tsc --noEmit",
+    "labels": "tsx src/index.ts setup-labels",
+    "issues": "TASK_SOURCE=github tsx src/index.ts watch"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@types/node": "^26.6.11",
+    "gray-matter": "^4.0.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  }
+}
