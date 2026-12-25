@@ -32,7 +32,7 @@ test('a file with only projects gets every default filled in', () => {
   assert.equal(config.pollIntervalMs, 5000);
   assert.equal(config.models.lead, 'claude-sonnet-5-5');
   assert.equal(config.models.escalation, 'claude-opus-5-5');
-  assert.deepEqual(config.projects.shop!.protectedPaths, ['package.json', 'scripts/']);
+  assert.deepEqual(config.projects.shop!.protectedPaths, ['package.json', 'scripts']);
 });
 
 test('paths are resolved relative to the config file, not to the current folder', () => {
@@ -78,4 +78,18 @@ test('an unknown task source is rejected', () => {
 
 test('a missing file says how to create one', () => {
   assert.throws(() => loadConfig('/nonexistent/agent-loop.yaml', {}), /agent-loop\.example\.yaml/);
+});
+
+const withPaths = (paths: string) => MINIMAL.replace('[package.json, scripts/]', paths);
+
+test('protected paths are normalized, so "./x" and "x//" still protect x', () => {
+  const config = loadConfig(write(withPaths('[./package.json, scripts//, ./.github/]')), {});
+
+  assert.deepEqual(config.projects.shop!.protectedPaths, ['package.json', 'scripts', '.github']);
+});
+
+test('a protected path that could never match is rejected', () => {
+  for (const bad of ['""', '/etc/passwd', '../outside', 'src/*.ts', '.']) {
+    assert.throws(() => loadConfig(write(withPaths(`[${bad}]`)), {}), /protectedPaths/, bad);
+  }
 });

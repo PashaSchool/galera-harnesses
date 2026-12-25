@@ -44,7 +44,7 @@ projects:
     checkCommand: npm run check
     testCommand: npm test
     # setupCommand: npm ci
-    # Files that agents must not edit. A folder ends with "/".
+    # Files and folders that agents must not edit. A folder covers everything under it.
     protectedPaths:
       - package.json
       - package-lock.json

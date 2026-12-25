@@ -23,7 +23,12 @@ const OUTSIDE_REPO: EditRule = {
 /** Files that control the build and the checks. Whoever edits them can rewrite the rules of the game. */
 export function protectedFilesRule(protectedPaths: string[]): EditRule {
   return {
-    isForbidden: (file) => protectedPaths.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry)),
+    // an entry is both a file and a folder: "scripts" and "scripts/" protect the same things
+    isForbidden: (file) =>
+      protectedPaths.some((entry) => {
+        const bare = entry.replace(/\/+$/, '');
+        return file === bare || file.startsWith(`${bare}/`);
+      }),
     reason: 'This file controls the build and the checks, agents must not change it. If there is no way around it, say so in your report',
   };
 }

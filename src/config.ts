@@ -5,6 +5,18 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
+/**
+ * A path inside the repository, stored without "./" and without a trailing slash.
+ * An entry that could never match a file is an error: a silent miss would leave the file unprotected.
+ */
+const ProtectedPathSchema = z
+  .string()
+  .transform((entry) => path.posix.normalize(entry.trim()).replace(/\/+$/, ''))
+  .refine(
+    (entry) => entry !== '' && entry !== '.' && !entry.startsWith('/') && entry.split('/')[0] !== '..' && !/[*?[\]{}]/.test(entry),
+    'must be a path inside the repository, without "..", wildcards or a leading "/"',
+  );
+
 const ProjectSchema = z.strictObject({
   /** Repository folder. Agents do not work in it but in a separate worktree next to it. */
   cwd: z.string(),
@@ -14,8 +26,8 @@ const ProjectSchema = z.strictObject({
   testCommand: z.string(),
   /** What to do in a fresh worktree before the agents start, e.g. "npm ci". */
   setupCommand: z.string().optional(),
-  /** Files that control the build and the checks. Developers must not edit them. A folder ends with "/". */
-  protectedPaths: z.array(z.string()),
+  /** Files that control the build and the checks. Developers must not edit them. An entry covers the file and everything under it. */
+  protectedPaths: z.array(ProtectedPathSchema),
   /** owner/name on GitHub. If set, tasks come from issues and the result becomes a pull request. */
   repo: z.string().optional(),
 });

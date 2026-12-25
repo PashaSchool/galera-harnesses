@@ -58,3 +58,14 @@ test('the test writer may edit only tests', async () => {
   assert.equal(await decide(testWriterHooks, '/repo/server/pricing.test.mjs'), 'allow');
   assert.match(await decide(testWriterHooks, '/repo/server/pricing.mjs'), /^tests only/);
 });
+
+test('a protected entry covers both the file and everything under it, with or without a trailing slash', () => {
+  const rule = protectedFilesRule(['scripts', '.github/', 'package.json']);
+
+  assert.equal(rule.isForbidden('scripts/check.mjs'), true);
+  assert.equal(rule.isForbidden('scripts'), true);
+  assert.equal(rule.isForbidden('.github/workflows/ci.yml'), true);
+  assert.equal(rule.isForbidden('package.json'), true);
+  assert.equal(rule.isForbidden('scripts-extra/x.mjs'), false);
+  assert.equal(rule.isForbidden('package.json.bak'), false);
+});
