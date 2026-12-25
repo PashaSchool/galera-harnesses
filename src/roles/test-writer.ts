@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { AgentFailure, runAgent } from '../agent'
-import { MODELS, type Project } from '../config'
+import { config, type Project } from '../config'
 import { denyEdits, isTestFile } from '../guards'
 import { toJsonSchema } from '../schema'
 import { taskBrief, type Task } from '../task'
@@ -41,7 +41,7 @@ export async function runTestWriter(task: Task, project: Project, feedback: stri
     prompt: `Write unit tests for this task. Command to run the tests: ${project.testCommand}\n\n${taskBrief(task)}${retryNote}`,
     options: {
       cwd: project.cwd,
-      model: MODELS.testWriter,
+      model: config().models.testWriter,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: RULES },
       permissionMode: 'acceptEdits',
       allowedTools: ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash(git diff:*)', 'Bash(git status:*)', 'Bash(npm run:*)', 'Bash(npm test:*)'],

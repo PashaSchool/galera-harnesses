@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { MAX_ATTEMPTS, PROJECTS, WORKTREES_DIR, type Project } from './config';
+import { config, type Project } from './config';
 import { emit } from './events';
 import { addWorktree, commitAll, headCommit, push, removeWorktree } from './git';
 import { openPullRequest, commentReview } from './github';
@@ -15,7 +15,7 @@ export interface PipelineDeps {
   inspect?: (workdir: string) => Promise<void>;
 }
 
-const REAL_DEPS: PipelineDeps = { projects: PROJECTS, steps: STEPS };
+const realDeps = (): PipelineDeps => ({ projects: config().projects, steps: STEPS });
 
 interface Run {
   task: Task;
@@ -27,7 +27,7 @@ interface Run {
 
 type Outcome = 'review' | 'failed';
 
-export const worktreeDir = (task: Task) => path.join(WORKTREES_DIR, `${task.project}-${task.id}`);
+export const worktreeDir = (task: Task) => path.join(config().paths.worktreesDir, `${task.project}-${task.id}`);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -52,7 +52,7 @@ async function attempt(run: Run, steps: StepList, feedback: string, attemptNumbe
 
 async function attemptUntilAccepted(run: Run, steps: StepList): Promise<string> {
   let feedback = '';
-  for (let attemptNumber = 1; attemptNumber <= MAX_ATTEMPTS; attemptNumber++) {
+  for (let attemptNumber = 1; attemptNumber <= config().maxAttempts; attemptNumber++) {
     emit({ type: 'attempt.started', taskId: run.task.id, attempt: attemptNumber });
 
     run.journal.push(`\n**Attempt ${attemptNumber}**`);
@@ -125,7 +125,7 @@ async function work(run: Run, store: TaskStore, deps: PipelineDeps): Promise<Out
 }
 
 
-export async function runTask(task: Task, store: TaskStore, deps: PipelineDeps = REAL_DEPS): Promise<void> {
+export async function runTask(task: Task, store: TaskStore, deps: PipelineDeps = realDeps()): Promise<void> {
   emit({ type: 'task.started', taskId: task.id, title: task.title });
 
   const project = deps.projects[task.project];
@@ -151,7 +151,7 @@ export async function runTask(task: Task, store: TaskStore, deps: PipelineDeps =
   emit({ type: 'task.finished', taskId: task.id, status, costUsd: run.costUsd });
 }
 
-export async function recoverInterrupted(store: TaskStore, projects: Record<string, Project> = PROJECTS): Promise<void> {
+export async function recoverInterrupted(store: TaskStore, projects: Record<string, Project> = config().projects): Promise<void> {
   for (const task of await store.listInProgress()) {
     const project = projects[task.project];
 

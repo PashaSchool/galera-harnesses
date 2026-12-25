@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { AgentFailure, runAgent } from '../agent';
-import { MODELS, type Project } from '../config';
+import { config, type Project } from '../config';
 import { toJsonSchema } from '../schema';
 import { taskBrief, type Task } from '../task';
 
@@ -32,7 +32,7 @@ export async function runReviewer(task: Task, project: Project): Promise<Reviewe
     prompt: `Verify that the task is done.\n\n${taskBrief(task)}`,
     options: {
       cwd: project.cwd,
-      model: MODELS.reviewer,
+      model: config().models.reviewer,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: RULES },
       permissionMode: 'dontAsk',
       allowedTools: ['Read', 'Glob', 'Grep', 'Bash(git diff:*)', 'Bash(git status:*)', 'Bash(npm run:*)', 'Bash(npm test:*)'],

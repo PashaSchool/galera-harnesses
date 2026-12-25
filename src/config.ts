@@ -1,54 +1,149 @@
-import fs from 'node:fs'
-import os from 'node:os'
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
+import { parse } from 'yaml';
+import { z } from 'zod';
 
-export interface Project {
+const ProjectSchema = z.strictObject({
   /** Repository folder. Agents do not work in it but in a separate worktree next to it. */
-  cwd: string;
+  cwd: z.string(),
   /** Quick "does the code build at all" check: types, lint. Run by code, not by an agent. */
-  checkCommand: string;
+  checkCommand: z.string(),
   /** Runs the unit tests. Also run by code. */
-  testCommand: string;
-  /** What to do in a fresh worktree before the agents start, e.g. "npm ci". Not needed for demo-shop. */
-  setupCommand?: string;
+  testCommand: z.string(),
+  /** What to do in a fresh worktree before the agents start, e.g. "npm ci". */
+  setupCommand: z.string().optional(),
   /** Files that control the build and the checks. Developers must not edit them. A folder ends with "/". */
-  protectedPaths: string[];
+  protectedPaths: z.array(z.string()),
   /** owner/name on GitHub. If set, tasks come from issues and the result becomes a pull request. */
-  repo?: string;
+  repo: z.string().optional(),
+});
+
+const ModelsSchema = z.strictObject({
+  lead: z.string().default('claude-sonnet-5-5'),
+  developer: z.string().default('claude-sonnet-5-5'),
+  testWriter: z.string().default('claude-sonnet-5-5'),
+  reviewer: z.string().default('claude-sonnet-5-5'),
+  prReviewer: z.string().default('claude-sonnet-5-5'),
+  /** Used by the lead and the developers on the second attempt. */
+  escalation: z.string().default('claude-opus-5-5'),
+});
+
+const PathsSchema = z.strictObject({
+  tasksDir: z.string().default('./tasks'),
+  /** Default: Board.md next to the tasks folder. */
+  boardFile: z.string().optional(),
+  eventsFile: z.string().default('./.agent-loop/events.jsonl'),
+  runsDir: z.string().default('./.agent-loop/runs'),
+  /** Default: agent-loop-worktrees in the system temp folder. */
+  worktreesDir: z.string().optional(),
+});
+
+const ConfigSchema = z.strictObject({
+  taskSource: z.enum(['files', 'github']).default('files'),
+  maxAttempts: z.number().int().positive().default(2),
+  pollIntervalMs: z.number().int().positive().default(5_000),
+  /** Budget and turn limit of one agent call, not of a whole task. */
+  budgetUsdPerRun: z.number().positive().default(3),
+  maxTurnsPerRun: z.number().int().positive().default(60),
+  models: ModelsSchema.prefault({}),
+  paths: PathsSchema.prefault({}),
+  projects: z.record(z.string(), ProjectSchema),
+});
+
+export type Project = z.infer<typeof ProjectSchema>;
+
+export interface Config extends Omit<z.infer<typeof ConfigSchema>, 'paths'> {
+  /** All absolute. */
+  paths: { tasksDir: string; boardFile: string; eventsFile: string; runsDir: string; worktreesDir: string };
 }
 
-export const PROJECTS: Record<string, Project> = {
-  shop: {
-    cwd: path.resolve('../demo-shop'),
-    checkCommand: 'npm run check',
-    testCommand: 'npm test',
-    protectedPaths: ['package.json', 'package-lock.json', 'scripts/', 'CLAUDE.md', '.claude/', '.github/'],
-    repo: process.env.SHOP_REPO,
-  },
-};
+type Env = Record<string, string | undefined>;
 
-export const TASK_SOURCE = process.env.TASK_SOURCE ?? 'files';
-export const TASKS_DIR = path.resolve(process.env.TASKS_DIR ?? './tasks');
-export const BOARD_FILE = path.resolve(process.env.BOARD_FILE ?? path.join(TASKS_DIR, '..', 'Board.md'));
-export const EVENTS_FILE = path.resolve(process.env.EVENTS_FILE ?? './.agent-loop/events.jsonl');
-export const RUNS_DIR = path.resolve(process.env.RUNS_DIR ?? './.agent-loop/runs');
+const DEFAULT_FILE = 'agent-loop.yaml';
+const EXAMPLE_FILE = 'agent-loop.example.yaml';
 
-const worktreesDir = path.resolve(process.env.WORKTREES_DIR ?? path.join(os.tmpdir(), 'agent-loop-worktrees'));
-fs.mkdirSync(worktreesDir, { recursive: true });
-export const WORKTREES_DIR = fs.realpathSync(worktreesDir);
+function validate(raw: unknown, source: string) {
+  const result = ConfigSchema.safeParse(raw);
+  if (result.success) return result.data;
 
-export const MAX_ATTEMPTS = 2;
-export const POLL_INTERVAL_MS = 5_000;
-export const MODELS = {
-  lead: 'claude-sonnet-5-5',
-  developer: 'claude-sonnet-5-5',
-  testWriter: 'claude-sonnet-5-5',
-  reviewer: 'claude-sonnet-5-5',
-  prReviewer: 'claude-sonnet-5-5',
-};
+  const problems = result.error.issues.map((issue) => {
+    const where = issue.path.join('.');
+    return `  ${where ? `${where}: ` : ''}${issue.message}`;
+  });
+  throw new Error(`invalid config ${source}:\n${problems.join('\n')}`);
+}
 
+/**
+ * Order of precedence: defaults, then the file, then environment variables.
+ * Paths from the file are relative to the file, paths from the environment to the current folder.
+ */
+function build(raw: Record<string, unknown>, baseDir: string, env: Env, source: string): Config {
+  const config = validate({ ...raw, ...(env.TASK_SOURCE ? { taskSource: env.TASK_SOURCE } : {}) }, source);
+  const fromFile = (value: string) => path.resolve(baseDir, value);
 
-export const ESCALATION_MODEL = 'claude-opus-5-5';
-export const MAX_BUDGET_USD_PER_RUN = 3;
-export const MAX_TURNS_PER_RUN = 60;
+  const tasksDir = env.TASKS_DIR ? path.resolve(env.TASKS_DIR) : fromFile(config.paths.tasksDir);
+
+  let boardFile = path.join(tasksDir, '..', 'Board.md');
+  if (config.paths.boardFile) boardFile = fromFile(config.paths.boardFile);
+  if (env.BOARD_FILE) boardFile = path.resolve(env.BOARD_FILE);
+
+  let worktreesDir = path.join(os.tmpdir(), 'agent-loop-worktrees');
+  if (config.paths.worktreesDir) worktreesDir = fromFile(config.paths.worktreesDir);
+  if (env.WORKTREES_DIR) worktreesDir = path.resolve(env.WORKTREES_DIR);
+  // git reports real paths, so a symlinked temp folder would not match its own worktrees
+  fs.mkdirSync(worktreesDir, { recursive: true });
+  worktreesDir = fs.realpathSync(worktreesDir);
+
+  const projects: Record<string, Project> = {};
+  for (const [name, project] of Object.entries(config.projects)) {
+    projects[name] = { ...project, cwd: fromFile(project.cwd) };
+  }
+
+  return {
+    ...config,
+    projects,
+    paths: {
+      tasksDir,
+      boardFile,
+      eventsFile: env.EVENTS_FILE ? path.resolve(env.EVENTS_FILE) : fromFile(config.paths.eventsFile),
+      runsDir: env.RUNS_DIR ? path.resolve(env.RUNS_DIR) : fromFile(config.paths.runsDir),
+      worktreesDir,
+    },
+  };
+}
+
+export function loadConfig(file?: string, env: Env = process.env): Config {
+  const absolute = path.resolve(file ?? env.AGENT_LOOP_CONFIG ?? DEFAULT_FILE);
+
+  let text: string;
+  try {
+    text = fs.readFileSync(absolute, 'utf8');
+  } catch {
+    throw new Error(`config file not found: ${absolute}. Copy ${EXAMPLE_FILE} to ${DEFAULT_FILE} and fill it in.`);
+  }
+
+  const raw: unknown = parse(text) ?? {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`invalid config ${absolute}: expected a mapping at the top level`);
+
+  return build(raw as Record<string, unknown>, path.dirname(absolute), env, absolute);
+}
+
+/** Defaults only, no file and no environment. For tests. */
+export function defaultConfig(): Config {
+  return build({ projects: {} }, process.cwd(), {}, '(defaults)');
+}
+
+let current: Config | undefined;
+
+/** The config of this process. Read from disk on first use, so importing a module never touches the file. */
+export function config(): Config {
+  current ??= loadConfig();
+  return current;
+}
+
+/** Replaces the config of this process. For tests. */
+export function useConfig(next: Config): void {
+  current = next;
+}

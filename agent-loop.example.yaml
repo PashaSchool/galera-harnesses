@@ -1,0 +1,54 @@
+# Copy this file to agent-loop.yaml and fill it in. agent-loop.yaml is not tracked by git.
+# Another file can be used with AGENT_LOOP_CONFIG=path/to/file.yaml.
+# Secrets (ANTHROPIC_API_KEY, GH_TOKEN) do not belong here: keep them in the environment.
+#
+# Precedence: defaults, then this file, then environment variables
+# (TASK_SOURCE, TASKS_DIR, BOARD_FILE, EVENTS_FILE, RUNS_DIR, WORKTREES_DIR).
+# Relative paths are resolved from the folder of this file.
+
+# Where tasks come from: files (the tasks folder) or github (issues).
+taskSource: files
+
+# How many times a task is attempted. The last attempt runs on the escalation model.
+maxAttempts: 2
+# Pause between backlog checks in watch mode.
+pollIntervalMs: 5000
+# Limits of one agent call, not of a whole task.
+budgetUsdPerRun: 3
+maxTurnsPerRun: 60
+
+models:
+  lead: claude-sonnet-5-5
+  developer: claude-sonnet-5-5
+  testWriter: claude-sonnet-5-5
+  reviewer: claude-sonnet-5-5
+  prReviewer: claude-sonnet-5-5
+  escalation: claude-opus-5-5
+
+# All optional. The values below are the defaults.
+paths:
+  tasksDir: ./tasks
+  # boardFile: ./Board.md                  # default: Board.md next to the tasks folder
+  eventsFile: ./.agent-loop/events.jsonl
+  runsDir: ./.agent-loop/runs
+  # worktreesDir: /tmp/agent-loop-worktrees   # default: a folder in the system temp folder
+
+# The key is the project name that a task refers to.
+projects:
+  shop:
+    # Repository folder. Agents work in a separate worktree, not in this folder.
+    cwd: ../demo-shop
+    # owner/name on GitHub. Needed only for taskSource: github.
+    # repo: owner/name
+    # Run by the pipeline itself, in a shell, inside the worktree.
+    checkCommand: npm run check
+    testCommand: npm test
+    # setupCommand: npm ci
+    # Files that agents must not edit. A folder ends with "/".
+    protectedPaths:
+      - package.json
+      - package-lock.json
+      - scripts/
+      - CLAUDE.md
+      - .claude/
+      - .github/

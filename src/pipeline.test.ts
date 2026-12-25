@@ -6,11 +6,14 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { AgentFailure } from './agent';
-import type { Project } from './config';
+import { defaultConfig, useConfig, type Project } from './config';
 import { recoverInterrupted, runTask, worktreeDir } from './pipeline';
 import { STEPS, command, passed, type Step, type StepList } from './steps';
 import { createMemoryStore } from './store/memory';
 import type { Task } from './task';
+
+// the tests must not depend on a local agent-loop.yaml
+useConfig(defaultConfig());
 
 // ---------- setup: real git, real worktrees, fake steps ----------
 

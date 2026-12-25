@@ -1,7 +1,7 @@
 import type { AgentDefinition } from '@anthropic-ai/claude-agent-sdk';
 
 import { runAgent, type AgentResult } from '../agent';
-import { ESCALATION_MODEL, MODELS, type Project } from '../config';
+import { config, type Project } from '../config';
 import { denyEdits, isTestFile, protectedFilesRule } from '../guards';
 import { taskBrief, type Task } from '../task';
 
@@ -52,7 +52,7 @@ export function runLead(task: Task, project: Project, feedback: string, attempt:
   const lead: AgentDefinition = {
     description: 'Full-stack team lead: plans and hands out work, does not write code.',
     tools: ['Read', 'Glob', 'Grep', 'Agent'],
-    model: isEscalated ? ESCALATION_MODEL : MODELS.lead,
+    model: isEscalated ? config().models.escalation : config().models.lead,
     prompt: LEAD_PROMPT,
   };
 
@@ -64,7 +64,7 @@ export function runLead(task: Task, project: Project, feedback: string, attempt:
       sandbox: {enabled: true, allowUnsandboxedCommands: false},
       cwd: project.cwd,
       agent: 'lead',
-      agents: { lead, ...developers(isEscalated ? ESCALATION_MODEL : MODELS.developer) },
+      agents: { lead, ...developers(isEscalated ? config().models.escalation : config().models.developer) },
       permissionMode: 'acceptEdits',
       allowedTools: ['Bash(npm run:*)', 'Bash(npx tsc:*)'],
       // Without this the team lead starts a developer "in the background" and finishes without waiting for the report.

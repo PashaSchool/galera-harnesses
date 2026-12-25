@@ -1,5 +1,5 @@
 import {query, type Options} from '@anthropic-ai/claude-agent-sdk'
-import { MAX_BUDGET_USD_PER_RUN, MAX_TURNS_PER_RUN } from './config'
+import { config } from './config'
 
 import { emit } from './events'
 
@@ -38,7 +38,7 @@ const TEXT_MAX_CHARS = 300;
 export async function runAgent({ taskId, label, prompt, options }: AgentRun): Promise<AgentResult> {
   const stream = query({
     prompt,
-    options: { settingSources: ['project'], maxBudgetUsd: MAX_BUDGET_USD_PER_RUN, maxTurns: MAX_TURNS_PER_RUN, ...options },
+    options: { settingSources: ['project'], maxBudgetUsd: config().budgetUsdPerRun, maxTurns: config().maxTurnsPerRun, ...options },
   });
   // Agent tool call id → name of the subagent it started.
   const subagentByCallId = new Map<string, string>();

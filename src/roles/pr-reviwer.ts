@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { AgentFailure, runAgent } from '../agent';
-import { MODELS, type Project } from '../config';
+import { config, type Project } from '../config';
 import { toJsonSchema } from '../schema';
 import { taskBrief, type Task } from '../task';
 
@@ -31,7 +31,7 @@ export async function runPrReviewer(task: Task, project: Project, base: string):
     prompt: `Review the changes. Look at them with: git diff ${base}...HEAD\n\nThe task the changes were made for:\n\n${taskBrief(task)}`,
     options: {
       cwd: project.cwd,
-      model: MODELS.prReviewer,
+      model: config().models.prReviewer,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: RULES },
       permissionMode: 'dontAsk',
       allowedTools: ['Read', 'Glob', 'Grep', 'Bash(git diff:*)', 'Bash(git log:*)'],
