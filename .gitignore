@@ -2,3 +2,4 @@ node_modules
 .agent-loop
 .DS_Store
 tasks/
+Board.md
